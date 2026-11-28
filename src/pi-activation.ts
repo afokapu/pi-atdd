@@ -8,6 +8,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadCatalog, loadConfig, type Catalog, type Selector } from "./catalog.ts";
+import { readTrackerConfig } from "./tracker-issue.ts";
 import type { StructureProfile } from "./profile.ts";
 import { ReasoningSession, type ContextObservation } from "./reasoning-context.ts";
 import { renderReasonedPage, type RenderedPage } from "./render-reasoning.ts";
@@ -112,6 +113,7 @@ export default function atdd(pi:ExtensionAPI):void {
   registerBusyState(pi); // PLT-121: busy/idle state file for the relaunch script; inert without an identity
   let cwdKey="", task="", serial=0;
   let catalog:Catalog|undefined,selectors:Selector[]=[],profile:StructureProfile|undefined;
+  let trackerConfigured=false;
   let reasoning:ReasoningSession|undefined;
   let observedRepo:RepositorySnapshot|undefined;
   let observationWarning=false;
@@ -141,6 +143,10 @@ export default function atdd(pi:ExtensionAPI):void {
   const TASK_RULE_CAP=256;
   const taskKnown=new Map<string,string>();
   const taskPending=new Set<string>();
+  const PREFLIGHT_DISCLOSURE_CAP=256;
+  const preflightDisclosures=new Map<string,string>();
+  const crossScopeDelivered=new Set(["shared.tracker.issue-mandatory","shared.tracker.unconfigured-notice"]);
+  const deliveredAcrossScopes=new Set<string>();
   const pageReceipts=new Map<string,{item:Pending;result:ReturnType<ReasoningSession["observe"]>;page:RenderedPage}>();
   /** PLT-126: hard cap on post-tool hook text appended to one tool result. */
   const POST_TOOL_CAP=20_000;
@@ -266,13 +272,14 @@ export default function atdd(pi:ExtensionAPI):void {
   function reset(preserveTaskPages=false):void{
     reasoning=undefined;delivered.clear();unresolvedPaths.clear();observationWarning=false;
     pageReceipts.clear();
-    if(!preserveTaskPages){pendingPostTool.clear();taskKnown.clear();taskPending.clear();postQueueOverflow=0;}
+    if(!preserveTaskPages){pendingPostTool.clear();taskKnown.clear();taskPending.clear();preflightDisclosures.clear();deliveredAcrossScopes.clear();postQueueOverflow=0;}
   }
   function ensure(cwd:string):ReasoningSession{
     if(!catalog||cwdKey!==cwd){
       const config=loadConfig(cwd);
       catalog=loadCatalog(config.sources,cwd);
       selectors=config.selectors;profile=config.profile;
+      trackerConfigured=readTrackerConfig(cwd)!==null;
       cwdKey=cwd;reset();
     }
     if(!reasoning)reasoning=new ReasoningSession(catalog,selectors,profile);
@@ -282,16 +289,22 @@ export default function atdd(pi:ExtensionAPI):void {
   const currentRevision=()=>observedRepo?.revision??undefined;
   function observe(cwd:string,operation:"task"|"edit"|"create"|"review",
     origin:ContextObservation["origin"],provenance:string,path?:string,sourceText?:string){
-    return ensure(cwd).observe({
+    const result=ensure(cwd).observe({
       scope:scopeFor(path),task:task||"unknown task",path,sourceText,operation,origin,provenance,
       ...(currentRevision()?{revision:currentRevision()}:{}),
     });
+    return trackerConfigured?{...result,activations:result.activations.filter(a=>
+      a.id!=="shared.tracker.unconfigured-notice")} : result;
   }
   function newlyRelevant(result:ReturnType<typeof observe>):string[]{
     for(const id of result.removed)delivered.delete(key(result.scope,id));
     const updated:string[]=[];
     for(const activation of result.activations){
       const signature=digest(activation.proof), k=key(result.scope,activation.id);
+      if(crossScopeDelivered.has(activation.id)&&deliveredAcrossScopes.has(activation.id)){
+        delivered.set(k,signature);
+        continue;
+      }
       if(delivered.get(k)!==signature)updated.push(activation.id);
     }
     return updated;
@@ -299,7 +312,10 @@ export default function atdd(pi:ExtensionAPI):void {
   function recordActualDelivery(result:ReturnType<typeof observe>,page:RenderedPage):void{
     for(const id of page.emittedIds){
       const activation=result.activations.find(item=>item.id===id);
-      if(activation)delivered.set(key(result.scope,id),digest(activation.proof));
+      if(activation){
+        delivered.set(key(result.scope,id),digest(activation.proof));
+        if(crossScopeDelivered.has(id))deliveredAcrossScopes.add(id);
+      }
     }
   }
   function restoreFromBranch(ctx:{cwd:string;sessionManager:{getBranch:()=>unknown[]}}):void{
@@ -416,18 +432,30 @@ export default function atdd(pi:ExtensionAPI):void {
       const result=observe(cwd,operation,"pi-event",provenance,path,sourceText);
       const fresh=newlyRelevant(result);
       if(result.status==="incomplete"){
-        const page=renderReasonedPage(result,fresh,budget,true);
+        const prefix="ATDD contextual preflight for "+path+"; read reasoning before retrying:\n\n";
+        const page=renderReasonedPage(result,fresh,budget-prefix.length,true);
         recordActualDelivery(result,page);
         recordReasoned(cwd,"pre_edit",operation,path,result,fresh,page,started);
         return {block:true,reason:page.text+
           "\nMandatory graph dependencies unresolved. Do not proceed until authoritative sources are available."};
       }
+      const disclosureKey=JSON.stringify([task,path,operation]);
+      const activationSignature=digest(result.activations.map(a=>({id:a.id,
+        proof:JSON.stringify(a.proof).replaceAll(result.scope,"<scope>")})));
+      if(preflightDisclosures.get(disclosureKey)===activationSignature)return;
       if(fresh.length){
-        const page=renderReasonedPage(result,fresh,budget,true);
+        const prefix="ATDD contextual preflight for "+path+"; read reasoning before retrying:\n\n";
+        const page=renderReasonedPage(result,fresh,budget-prefix.length,true);
         recordActualDelivery(result,page);
         recordReasoned(cwd,"pre_edit",operation,path,result,fresh,page,started);
-        return {block:true,reason:"ATDD contextual preflight for "+path+"; read reasoning before retrying:\n\n"+
-          page.text};
+        if(page.omittedIds.length&&page.emittedIds.length){
+          if(!preflightDisclosures.has(disclosureKey)&&preflightDisclosures.size>=PREFLIGHT_DISCLOSURE_CAP){
+            const oldest=preflightDisclosures.keys().next().value;
+            if(oldest!==undefined)preflightDisclosures.delete(oldest);
+          }
+          preflightDisclosures.set(disclosureKey,activationSignature);
+        }
+        return {block:true,reason:prefix+page.text};
       }
       recordReasoned(cwd,"pre_edit",operation,path,result,fresh,undefined,started);
       if(blockUnknown&&result.status==="unknown"&&!unresolvedPaths.has(result.scope)){
@@ -587,18 +615,18 @@ export default function atdd(pi:ExtensionAPI):void {
         if(byPath.get(p)!=="create")byPath.set(p,op);
       }
       const targets=[...byPath.keys()];
+      const shellHeader="ATDD shell-write preflight: this command writes "+targets.join(", ")+". Read the reasoning, then retry the command.\n\n";
       const reasons:string[]=[];
-      let remaining=16_000; // PLT-96 budget raise (was 12_000): shell preflight page must hold a write's full rule set
+      let remaining=16_000-shellHeader.length; // Include the shell wrapper in the output budget.
       try{
         for(const path of targets){
           if(remaining<2_500)break; // targets not yet delivered are preflighted on retry
           const r=preflightPath(ctx.cwd,path,byPath.get(path)!,"Pi pre-shell tool_call (static write target)",
             remaining,false,sourceFor(ctx.cwd,path));
-          if(r){reasons.push(r.reason);remaining-=r.reason.length;}
+          if(r){reasons.push(r.reason);remaining-=r.reason.length+2;}
         }
       }catch(e){reset();return {block:true,reason:"ATDD rule activation failed: "+String(e)};}
-      if(reasons.length)return {block:true,reason:"ATDD shell-write preflight: this command writes "+
-        targets.join(", ")+". Read the reasoning, then retry the command.\n\n"+reasons.join("\n\n")};
+      if(reasons.length)return {block:true,reason:shellHeader+reasons.join("\n\n")};
       return;
     }
     if(event.toolName!=="edit"&&event.toolName!=="write")return;
