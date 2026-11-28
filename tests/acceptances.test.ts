@@ -16,13 +16,18 @@ addFormats(ajv);
 const appendix = JSON.parse(readFileSync(join(root, "tests/fixtures/schema/appendix.schema.json"), "utf8"));
 ajv.addSchema(appendix, "appendix.schema.json");
 const validate = ajv.compile(schema);
+const testFiles = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+  const path = join(directory, entry.name);
+  if (entry.isDirectory()) return testFiles(path);
+  return /(?:\.test|-smoke)\.ts$/.test(entry.name) ? [path] : [];
+});
 const nested = (): Array<{ file: string; doc: Record<string, unknown> }> =>
   readdirSync(join(root, "plan/pi-atdd")).filter(f => /^[DLPCEMYRK]\d{3}\.yaml$/.test(f)).sort().flatMap(f =>
     ((readYaml(join(root, "plan/pi-atdd", f)).acceptances ?? []) as Array<Record<string, unknown>>).map(doc => ({ file: f, doc })));
 
 test("all formal implementation criteria follow the existing ATDD-Bun V2 template", () => {
   const all = nested();
-  assert.equal(all.length, 127);
+  assert.equal(all.length, 131);
   const urns = new Set<string>();
   const ids = new Set<string>();
   for (const { file, doc } of all) {
@@ -42,11 +47,6 @@ test("the acceptance schema rejects absent proof fields, not just malformed YAML
   const incomplete = { ...valid, then: { abstract: ["passed"] } };
   assert.equal(validate(incomplete), false);
   assert.ok(validate.errors?.some(e => e.instancePath.startsWith("/then")));
-});
-
-const testFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-  const path = join(dir, entry.name);
-  return entry.isDirectory() ? testFiles(path) : entry.name.endsWith(".test.ts") || entry.name.endsWith("-smoke.ts") ? [path] : [];
 });
 
 test("all declared acceptances have a test binding", () => {
