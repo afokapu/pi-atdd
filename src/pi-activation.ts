@@ -143,6 +143,7 @@ export default function atdd(pi:ExtensionAPI):void {
   const TASK_RULE_CAP=256;
   const taskKnown=new Map<string,string>();
   const taskPending=new Set<string>();
+  const PREFLIGHT_DISCLOSURE_CAP=256;
   const preflightDisclosures=new Map<string,string>();
   const crossScopeDelivered=new Set(["shared.tracker.issue-mandatory","shared.tracker.unconfigured-notice"]);
   const deliveredAcrossScopes=new Set<string>();
@@ -431,7 +432,8 @@ export default function atdd(pi:ExtensionAPI):void {
       const result=observe(cwd,operation,"pi-event",provenance,path,sourceText);
       const fresh=newlyRelevant(result);
       if(result.status==="incomplete"){
-        const page=renderReasonedPage(result,fresh,budget,true);
+        const prefix="ATDD contextual preflight for "+path+"; read reasoning before retrying:\n\n";
+        const page=renderReasonedPage(result,fresh,budget-prefix.length,true);
         recordActualDelivery(result,page);
         recordReasoned(cwd,"pre_edit",operation,path,result,fresh,page,started);
         return {block:true,reason:page.text+
@@ -442,13 +444,18 @@ export default function atdd(pi:ExtensionAPI):void {
         proof:JSON.stringify(a.proof).replaceAll(result.scope,"<scope>")})));
       if(preflightDisclosures.get(disclosureKey)===activationSignature)return;
       if(fresh.length){
-        const page=renderReasonedPage(result,fresh,budget,true);
+        const prefix="ATDD contextual preflight for "+path+"; read reasoning before retrying:\n\n";
+        const page=renderReasonedPage(result,fresh,budget-prefix.length,true);
         recordActualDelivery(result,page);
         recordReasoned(cwd,"pre_edit",operation,path,result,fresh,page,started);
-        if(page.omittedIds.length&&page.emittedIds.length)
+        if(page.omittedIds.length&&page.emittedIds.length){
+          if(!preflightDisclosures.has(disclosureKey)&&preflightDisclosures.size>=PREFLIGHT_DISCLOSURE_CAP){
+            const oldest=preflightDisclosures.keys().next().value;
+            if(oldest!==undefined)preflightDisclosures.delete(oldest);
+          }
           preflightDisclosures.set(disclosureKey,activationSignature);
-        return {block:true,reason:"ATDD contextual preflight for "+path+"; read reasoning before retrying:\n\n"+
-          page.text};
+        }
+        return {block:true,reason:prefix+page.text};
       }
       recordReasoned(cwd,"pre_edit",operation,path,result,fresh,undefined,started);
       if(blockUnknown&&result.status==="unknown"&&!unresolvedPaths.has(result.scope)){
@@ -608,18 +615,18 @@ export default function atdd(pi:ExtensionAPI):void {
         if(byPath.get(p)!=="create")byPath.set(p,op);
       }
       const targets=[...byPath.keys()];
+      const shellHeader="ATDD shell-write preflight: this command writes "+targets.join(", ")+". Read the reasoning, then retry the command.\n\n";
       const reasons:string[]=[];
-      let remaining=16_000; // PLT-96 budget raise (was 12_000): shell preflight page must hold a write's full rule set
+      let remaining=16_000-shellHeader.length; // Include the shell wrapper in the output budget.
       try{
         for(const path of targets){
           if(remaining<2_500)break; // targets not yet delivered are preflighted on retry
           const r=preflightPath(ctx.cwd,path,byPath.get(path)!,"Pi pre-shell tool_call (static write target)",
             remaining,false,sourceFor(ctx.cwd,path));
-          if(r){reasons.push(r.reason);remaining-=r.reason.length;}
+          if(r){reasons.push(r.reason);remaining-=r.reason.length+2;}
         }
       }catch(e){reset();return {block:true,reason:"ATDD rule activation failed: "+String(e)};}
-      if(reasons.length)return {block:true,reason:"ATDD shell-write preflight: this command writes "+
-        targets.join(", ")+". Read the reasoning, then retry the command.\n\n"+reasons.join("\n\n")};
+      if(reasons.length)return {block:true,reason:shellHeader+reasons.join("\n\n")};
       return;
     }
     if(event.toolName!=="edit"&&event.toolName!=="write")return;

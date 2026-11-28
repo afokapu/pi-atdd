@@ -2,14 +2,16 @@
 // Acceptance: acc:pi-atdd:atd-57-acceptance-01
 // Acceptance: acc:pi-atdd:atd-57-acceptance-02
 // Acceptance: acc:pi-atdd:atd-57-acceptance-03
+// Phase: SMOKE
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import atdd from "../../../../../extensions/atdd.ts";
 import { digestSource } from "../../../../../src/catalog.ts";
+import { execute } from "../../../../../src/cli.ts";
 
 function sandbox(count=18) {
   const cwd=mkdtempSync(join(tmpdir(),"atd-57-pages-"));
@@ -45,11 +47,70 @@ test("a blocking page provides exact paths for every omitted rule and blocks onl
     const event={toolName:"edit",input:{path:"target.ts",oldText:"1",newText:"2"}};
     const first=x.handlers.get("tool_call")!(event,x.ctx);
     assert.equal(first.block,true);
-    for(const id of x.ids)
-      assert.ok(first.reason.includes(`${id}.convention.yaml`),
-        `first blocking page must give the exact source for ${id}`);
+    const paths=first.reason.match(/Remaining canonical source files \(read before retrying\): (.*)/)?.[1]
+      .split(", ")??[];
+    const omittedCount=Number(first.reason.match(/ATTENTION: (\d+) activated convention\(s\) omitted/)?.[1]);
+    assert.equal(paths.length,omittedCount,"every omitted rule must have a retrieval path");
+    for(const path of paths){
+      const id=x.ids.find(candidate=>path.endsWith(`${candidate}.convention.yaml`));
+      assert.ok(id,`path must identify an omitted fixture rule: ${path}`);
+      const expected=join(x.cwd,"extra","conventions",`${id}.convention.yaml`);
+      assert.equal(resolve(x.cwd,path),expected,
+        `emitted canonical path must use the configured source path for ${id}`);
+      assert.ok(existsSync(expected),`canonical source file must exist: ${expected}`);
+    }
     assert.equal(x.handlers.get("tool_call")!(event,x.ctx),undefined,
       "the first retry must not need another blocking page for unchanged activations");
+  }finally{x.cleanup();}
+});
+
+test("oversize edit and shell pages stay within budget and omitted rules are retrievable",()=>{
+  const prompt="Implement a change with many activated rules";
+  for(const mode of ["edit","shell"] as const){
+    const x=sandbox(150);
+    try{
+      x.handlers.get("before_agent_start")!({messageType:"user",prompt},x.ctx);
+      const event=mode==="edit"
+        ?{toolName:"edit",input:{path:"target.ts",oldText:"1",newText:"2"}}
+        :{toolName:"bash",input:{command:"printf x >> target.ts"}};
+      const page=x.handlers.get("tool_call")!(event,x.ctx);
+      assert.equal(page.block,true,`${mode} must block on the oversized first page`);
+      assert.ok(page.reason.length<=16_000,`${mode} page is ${page.reason.length} chars`);
+      assert.match(page.reason,/additional paths available through the retrieval command above/,
+        `${mode} must list only paths that fit and point to retrieval for the rest`);
+      assert.match(page.reason,/npm run atdd -- context --task <current task> --path <edited file> --operation <edit\|create> --limit 100 --offset 0/);
+      const ids:string[]=[];
+      let offset=0;
+      do{
+        const result=execute(["context","--repo",x.cwd,"--task",prompt,"--path","target.ts",
+          "--operation","edit","--limit","100","--offset",String(offset)]);
+        assert.equal(result.status,0);
+        const context=result.output as {rules:{id:string}[];nextOffset:number|null};
+        ids.push(...context.rules.map(rule=>rule.id));
+        if(context.nextOffset===null)break;
+        offset=context.nextOffset;
+      }while(true);
+      assert.deepEqual(new Set(ids),new Set(x.ids),"paged CLI context must retrieve all activated rules");
+    }finally{x.cleanup();}
+  }
+});
+
+test("preflight disclosure receipts stay bounded across many target paths",()=>{
+  const x=sandbox();
+  const prompt="Implement a change with many activated rules";
+  try{
+    const paths=Array.from({length:257},(_,i)=>`target-${String(i).padStart(3,"0")}.ts`);
+    for(const path of paths)writeFileSync(join(x.cwd,path),"export const value = 1;\\n");
+    execFileSync("git",["-C",x.cwd,"add","."]);
+    execFileSync("git",["-C",x.cwd,"commit","-qm","add disclosure targets"]);
+    x.handlers.get("before_agent_start")!({messageType:"user",prompt},x.ctx);
+    for(const path of paths){
+      const result=x.handlers.get("tool_call")!({toolName:"edit",input:{path,oldText:"1",newText:"2"}},x.ctx);
+      assert.equal(result.block,true,`first preflight for ${path} must block`);
+    }
+    x.handlers.get("before_agent_start")!({messageType:"user",prompt},x.ctx);
+    assert.equal(x.handlers.get("tool_call")!({toolName:"edit",input:{path:paths[0],oldText:"1",newText:"2"}},x.ctx).block,true,
+      "the oldest disclosure receipt is evicted after the bounded cache fills");
   }finally{x.cleanup();}
 });
 

@@ -31,11 +31,15 @@ function proofLines(root:Proof,max=8):string[] {
   return out.slice(0,max);
 }
 const clip=(text:string,n:number)=>text.length<=n?text:text.slice(0,n)+"… [read full canonical file]";
+function canonicalPath(item:Activation,r:Reconciliation):string {
+  const rule=item.convention;
+  const source=r.provenance.find(p=>p.id===rule.source);
+  return source?join(source.path,rule.file.slice(rule.source.length+1)):rule.file;
+}
 function section(item:Activation, r:Reconciliation):string {
   const rule=item.convention;
   const source=r.provenance.find(p=>p.id===rule.source);
-  const suffix=rule.file.slice(rule.source.length+1);
-  const path=source?join(source.path,suffix):rule.file;
+  const path=canonicalPath(item,r);
   const other = item.requiredPath.slice(0,7).map(edge =>
     "- "+edge.source+" -"+edge.type+"-> "+edge.target+
     " ["+edge.constraint+"]: "+clip(edge.reason,250)).join("\n");
@@ -63,10 +67,9 @@ const POINTERS=loadPointers();
 function pointerSection(item:Activation,r:Reconciliation,text:string):string {
   const rule=item.convention;
   const source=r.provenance.find(p=>p.id===rule.source);
-  const suffix=rule.file.slice(rule.source.length+1);
   return [
     "Convention "+item.id+" — "+text,
-    "Canonical source: "+(source?join(source.path,suffix):rule.file),
+    "Canonical source: "+canonicalPath(item,r),
     "Pinned provenance SHA-256: "+(source?.digest??"UNKNOWN")+"; treatment: "+(rule.disposition??"unspecified"),
     "[pointer rendering at edit: the reviewer receives the full rule; read the canonical file for exceptions]",
   ].join("\n");
@@ -118,8 +121,7 @@ export function rankActivations(list:readonly Activation[]):Activation[] {
 function compactSection(item:Activation,r:Reconciliation,budget:number):string {
   const rule=item.convention;
   const source=r.provenance.find(p=>p.id===rule.source);
-  const suffix=rule.file.slice(rule.source.length+1);
-  const path=source?join(source.path,suffix):rule.file;
+  const path=canonicalPath(item,r);
   const head=[
     "Convention "+item.id+" — "+clip(rule.statement,500),
     "Canonical source: "+path,
@@ -164,7 +166,7 @@ export function renderReasonedPage(r:Reconciliation,ids?:readonly string[],maxCh
   // Highest relevance first, so a bounded page drops lower-relevance rules first.
   const activations=rankActivations(r.activations.filter(x=>!selected||selected.has(x.id)));
   const emittedIds:string[]=[],omittedIds:string[]=[];
-  const reserve=320;
+  const reserve=blocking?800:320;
   if(warnings.length>maxChars-reserve)
     return {text:warnings.slice(0,maxChars-150)+"\nWARNING: context overflow; no convention was delivered.",
       emittedIds,omittedIds:activations.map(a=>a.id)};
@@ -188,15 +190,31 @@ export function renderReasonedPage(r:Reconciliation,ids?:readonly string[],maxCh
   if(omittedIds.length) {
     const attention="\n\nATTENTION: "+omittedIds.length+" activated convention(s) omitted by budget (lower relevance first). "+
       "Their content has NOT been delivered or acknowledged. "+
-      (blocking?"Retry the edit to receive the remaining reasoning before it can proceed.":
-        "This page does not block edits; consult the listed canonical convention sources or continue for further guidance.")+
+      (blocking?"Read the remaining rules before retrying.":
+        "This page does not block edits; consult canonical sources or continue for further guidance.")+
       (!emittedIds.length?" No complete convention fit the budget: use the full canonical source or enlarge context.":"");
-    const listed=" Omitted: "+omittedIds.join(", ")+".";
-    text+=attention.length+listed.length+text.length<=maxChars?attention+listed:attention;
+    const hint=blocking?"\n\nRetrieve matching rules with: npm run atdd -- context --task <current task> --path <edited file> --operation <edit|create> --limit 100 --offset 0. Continue at each returned nextOffset until it is null.":"";
+    const sources=blocking?activations.filter(a=>omittedIds.includes(a.id)).map(a=>canonicalPath(a,r)):[];
+    const label="\n\nRemaining canonical source files (read before retrying): ";
+    let disclosure=attention;
     if(blocking){
-      const sources=activations.filter(a=>omittedIds.includes(a.id)).map(a=>a.convention.file);
-      text+="\n\nRemaining canonical source files (read before retrying): "+sources.join(", ");
+      let listed="",listedCount=0;
+      for(const [index,source] of sources.entries()){
+        const candidate=listed+(listed?", ":"")+source;
+        const more=index+1<sources.length?" [additional paths available through the retrieval command above]":"";
+        if(text.length+attention.length+label.length+candidate.length+more.length+hint.length<=maxChars){
+          listed=candidate;listedCount=index+1;
+        }else break;
+      }
+      const more=listedCount<sources.length?" [additional paths available through the retrieval command above]":"";
+      disclosure=attention+label+listed+more+hint;
+    }else{
+      const listed=" Omitted: "+omittedIds.join(", ")+".";
+      if(text.length+disclosure.length+listed.length<=maxChars)disclosure+=listed;
     }
+    if(text.length+disclosure.length>maxChars)
+      disclosure="\n\nATTENTION: "+omittedIds.length+" activated convention(s) omitted. Retrieve them with `npm run atdd -- context --task <current task> --path <edited file> --operation <edit|create> --limit 100 --offset 0`; continue at nextOffset until null.";
+    text+=disclosure;
   }
   return {text,emittedIds,omittedIds};
 }
