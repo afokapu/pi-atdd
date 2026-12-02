@@ -1,6 +1,7 @@
 // URN: test:pi-atdd:profile-vocabulary:plt-84-sn-002
 // Acceptance: acc:pi-atdd:plt-84-sn-002
 // The structure-profile key vocabulary that SN-002 cores depend on is closed and documented, and the schema is generated from it.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -41,7 +42,7 @@ test("a key proposal must sit in a group, follow the grammar and be new", () => 
 });
 
 test("profiles/profile.schema.json is the schema generated from the vocabulary", () => {
-  const committed = JSON.parse(readFileSync(join(ROOT, "profiles/profile.schema.json"), "utf8"));
+  const committed = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "profiles/profile.schema.json"), "utf8"));
   assert.deepEqual(committed, JSON.parse(JSON.stringify(profileSchema())), "regenerate with tools/profile-vocabulary-schema.ts");
   assert.deepEqual(Object.keys(committed.properties.values.properties).sort(), expandKeys().map((k) => k.key).sort());
   assert.equal(committed.properties.values.additionalProperties, false, "the vocabulary is closed");

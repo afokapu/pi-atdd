@@ -2,6 +2,7 @@
 // Acceptance: acc:pi-atdd:plt-103-a2-001
 // Every legacy name the PLT-103 vocabulary rename changed still resolves: rule ids (PLT-87 ids and v0.2.0 ids),
 // moved paths, the URN-scheme and field-key maps, and the acceptance field key, read in both forms during the transition.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -13,7 +14,7 @@ import { parse } from "yaml";
 import { bundledAliases, canonicalRuleId, loadCatalog, loadConfig, type Catalog } from "../src/catalog.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const aliasDoc = JSON.parse(readFileSync(join(ROOT, "conventions/aliases.json"), "utf8"));
+const aliasDoc = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/aliases.json"), "utf8"));
 
 function catalog(): { catalog: Catalog; done: () => void } {
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-vocab-"));
@@ -40,8 +41,8 @@ test("every PLT-87 rule id the rename changed resolves to its renamed rule in th
 
 test("every moved convention path has its new file and no longer has the old one", () => {
   for (const [old, next] of Object.entries<string>(aliasDoc.movedPaths)) {
-    assert.ok(existsSync(join(ROOT, next)), "new path exists: " + next);
-    assert.ok(!existsSync(join(ROOT, old)), "old path is gone: " + old);
+    assert.ok(existsSync(join(next.startsWith("tests/") ? ROOT : CONVENTIONS_ROOT, next)), "new path exists: " + next);
+    assert.ok(!existsSync(join(old.startsWith("tests/") ? ROOT : CONVENTIONS_ROOT, old)), "old path is gone: " + old);
   }
   assert.ok(Object.keys(aliasDoc.movedPaths).length >= 100);
 });
@@ -80,7 +81,7 @@ test("the acceptance metadata key is read in both forms during the transition; n
 });
 
 test("the legacy-terms table is data: every concept has an alias rule and a sunset that switches advisory to strict", () => {
-  const table = parse(readFileSync(join(ROOT, "conventions/legacy-terms.yaml"), "utf8"));
+  const table = parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/legacy-terms.yaml"), "utf8"));
   assert.equal(table.status, "approved");
   assert.equal(table.sunset.until_date, "advisory");
   assert.equal(table.sunset.after_date, "strict");

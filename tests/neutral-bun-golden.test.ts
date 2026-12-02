@@ -2,6 +2,7 @@
 // Acceptance: acc:pi-atdd:plt-84-sn-001
 // Acceptance: acc:pi-atdd:plt-84-sn-002
 // Rendering a stack-neutral convention for stack=bun returns the frozen 0.2.0 text (golden test), and its core is neutral.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -12,11 +13,11 @@ import { isVocabularyKey, proposalProblems } from "../src/profile-vocabulary.ts"
 import { neutralityLeaks } from "../src/neutral-lint.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const manifest = JSON.parse(readFileSync(join(ROOT, "conventions-sidecar/manifest.json"), "utf8"));
+const manifest = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions-sidecar/manifest.json"), "utf8"));
 const records = loadNeutralRecords();
 const partOf: Record<string, any> = {};
 for (const se of Object.values<any>(manifest.splits ?? {})) for (const p of se.parts) partOf[p] = se;
-const splitPartAliases: Record<string, string> = JSON.parse(readFileSync(join(ROOT, "conventions/aliases.json"), "utf8")).splitParts ?? {};
+const splitPartAliases: Record<string, string> = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/aliases.json"), "utf8")).splitParts ?? {};
 const goldens = readdirSync(join(ROOT, "tests/golden/bun")).map((f) => f.replace(/\.txt$/, "")).sort();
 
 test("every neutral record has a golden snapshot and every snapshot has a record", () => {
@@ -47,10 +48,10 @@ test("a tampered Bun realization is refused, not rendered", () => {
   const r = records[0];
   const tmp = mkdtempSync(join(tmpdir(), "plt84-"));
   const rel = r.realizations.bun.sidecar;
-  cpSync(join(ROOT, "conventions-sidecar"), join(tmp, "conventions-sidecar"), { recursive: true });
-  writeFileSync(join(tmp, rel), readFileSync(join(ROOT, rel), "utf8").replace(/"then": "/, '"then": "X'));
+  cpSync(join(CONVENTIONS_ROOT, "conventions-sidecar"), join(tmp, "conventions-sidecar"), { recursive: true });
+  writeFileSync(join(tmp, rel), readFileSync(join(CONVENTIONS_ROOT, rel), "utf8").replace(/"then": "/, '"then": "X'));
   assert.throws(() => renderForStack(r, "bun", { root: tmp }), /differs from its pinned/);
-  assert.ok(existsSync(join(ROOT, rel)));
+  assert.ok(existsSync(join(CONVENTIONS_ROOT, rel)));
 });
 
 test("SN-002: every core is neutral and uses only vocabulary (or valid proposed) profile keys", () => {

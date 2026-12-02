@@ -1,5 +1,6 @@
 // URN: test:pi-atdd:activation-selectors:E004-UNIT-402
 // Acceptance: acc:pi-atdd:E004-UNIT-402
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
@@ -11,14 +12,14 @@ import { loadProfile, profileProblems } from "../src/profile.ts";
 const ROOT = new URL("..", import.meta.url).pathname;
 // A legacy railway term as its own word or as a part of a snake_case identifier (wagon_dir, wmbt_id).
 const LEGACY = /(?<![A-Za-z])(wagons?|trains?|interlockings?|cargo|wmbts?)(?![A-Za-z])/i;
-const raw = readFileSync(join(ROOT, "profiles/vocabulary.yaml"), "utf8");
+const raw = readFileSync(join(CONVENTIONS_ROOT, "profiles/vocabulary.yaml"), "utf8");
 const aliasAt = raw.search(/^aliases:/m);
 
 test("version 4: the lock matches, and no legacy term remains outside the alias block", () => {
-  const lock = JSON.parse(readFileSync(join(ROOT, "profiles/vocabulary.lock.json"), "utf8"));
+  const lock = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "profiles/vocabulary.lock.json"), "utf8"));
   assert.equal(loadVocabulary().version, 4);
   assert.equal(lock.version, 4);
-  assert.equal(createHash("sha256").update(readFileSync(join(ROOT, "profiles/vocabulary.yaml"))).digest("hex"), lock.sha256);
+  assert.equal(createHash("sha256").update(readFileSync(join(CONVENTIONS_ROOT, "profiles/vocabulary.yaml"))).digest("hex"), lock.sha256);
   assert.ok(aliasAt > 0, "the legacy key names live in one aliases block");
   const body = raw.slice(0, aliasAt);
   const hits = body.split("\n").map((l, i) => [i + 1, l] as const).filter(([, l]) => LEGACY.test(l));
@@ -47,7 +48,7 @@ test("a version 3 profile with legacy keys still loads; a version 4 profile may 
   const hex = loadProfile(join(ROOT, "tests/fixtures/swap/ts-hexagon.profile.json"));
   assert.equal(hex.vocabularyVersion, 3);
   assert.deepEqual(profileProblems({ ...hex, values: { ...hex.values, "layout.wagon_dir": "<source_root>/<capability>" } }), []);
-  const bun = loadProfile(join(ROOT, "profiles/stacks/default.json"));
+  const bun = loadProfile(join(CONVENTIONS_ROOT, "profiles/stacks/default.json"));
   assert.equal(bun.vocabularyVersion, 4);
   assert.ok(profileProblems({ ...bun, values: { ...bun.values, "layout.wagon_dir": "x" } }).length > 0,
     "legacy keys are accepted only by profiles that declare an older vocabulary version");

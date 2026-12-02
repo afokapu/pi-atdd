@@ -1,33 +1,22 @@
 # pi-atdd
 
-A **TypeScript-only Pi extension** containing a versioned, offline catalog of ATDD engineering conventions and their authored relationships. The extension does not require Python, a separate ATDD-Bun/Flow checkout, or internet access **at runtime**.
+A **TypeScript-only Pi extension** consuming the canonical ATDD convention package offline. The extension does not require Python, a separate ATDD-Bun/Flow checkout, or internet access **at runtime**.
 
 [PLT-64](https://linear.app/forge100/issue/PLT-64) · [Draft PR #1](https://github.com/afokapu/pi-atdd/pull/1) · [Migration program PLT-63](https://linear.app/forge100/issue/PLT-63)
 
-## Included conventions
+## Canonical conventions
 
-The package vendors YAML from reviewed source revisions, **byte-for-byte except the `rule_id` field** since PLT-87 (see below):
-
-| Catalog | Commit | Contents |
-|---|---|---|
-| [ATDD-Bun](https://github.com/afokapu/atdd-bun) | `5945d97e18310e7c862c08e73985400935d21346` | 356 conventions plus the original 508-edge relationship graph |
-| [ATDD Flow](https://github.com/afokapu/atdd-flow) | `2a66019a5ecf2b7a9f999ebfa04d04c9f548f19a` | 2 conventions |
-
-The files are committed under `vendor/atdd-bun/` and `vendor/atdd-flow/`. Original folder structures, YAML, terminology, exceptions and disposition are preserved. `vendor/catalog.lock.json` records provenance, while `src/catalog.ts` independently pins content SHA-256 digests.
-
-No network access is needed to resolve rules after installation. A package update can import newer upstream conventions in a reviewed PR; it must pass exact-source parity and graph integrity tests.
-
-**Graph limitation:** the original 508 Bun edges include **44 edges referencing external rule IDs** not present in these two catalogs. They remain visible as unresolved references. A required unresolved dependency blocks its resolution; they have not been invented, ignored or silently waived. The Flow rules are loaded but are not automatically joined to Bun's graph by invented edges.
+This adapter consumes the private, versioned [ATDD convention package](https://github.com/forgeonehundred/atdd), \`@forgeonehundred/atdd-conventions\`. ATDD owns the catalog, relationships, locks, profiles, selectors and derived representations; this repository owns Pi-specific execution and interpretation. No convention catalog is vendored here. Rule resolution and digest validation remain local and offline after installation.
 
 ## Setup and use
 
 A reviewed version can be installed with Pi:
 
 ```sh
-pi install --local git:github.com/afokapu/pi-atdd@<reviewed-tag>
+pi install --local git:github.com/forgeonehundred/pi-atdd@<reviewed-tag>
 ```
 
-This Git/package installation initially needs access to the package source; **subsequent Pi sessions do not need to reach GitHub or npm to read conventions**. The package contains its own YAML.
+This Git/package installation initially needs access to the package source; **subsequent Pi sessions do not need to reach GitHub or npm to read conventions**. The installed dependency contains the YAML. Before installing, configure the @forgeonehundred scope to https://npm.pkg.github.com and authenticate using an authorized read-packages token. GitHub Actions and Dependabot use repository Read access granted in package settings; no credentials belong in the repository.
 
 For a local development checkout:
 
@@ -38,7 +27,7 @@ npm run smoke:pi
 npm run smoke:install
 ```
 
-No consumer `atdd-pi.yaml` or sibling repositories are required. The Pi extension automatically uses its embedded catalog and initial activation selectors in trusted projects.
+No consumer `atdd-pi.yaml` or sibling repositories are required. The Pi extension automatically uses the installed canonical catalog and initial activation selectors in trusted projects.
 
 ### ATDD or plain (PLT-93)
 
@@ -63,7 +52,7 @@ The first command returns 3 if no selector matches; that means an **applicabilit
 
 ## Adding conventions
 
-Keep bundled upstream rules unchanged. Additional rules can be authored separately in the project or bundled in a later reviewed package release.
+Author shared rules in Forge ATDD and release them through its package. Consumer-local rules may remain additive project configuration; do not author shared conventions in this adapter.
 
 For project-specific additions, create `extra/conventions/local.checkpoint.convention.yaml` and optionally `extra/relationships.yaml`, using the existing convention YAML format. An extra relationship may refer to an existing bundled rule.
 
@@ -83,7 +72,7 @@ extraSelectors:
 
 Use `npm run atdd -- digest --source extra --kind extension` in a development checkout to compute the hash. Define `extra-selectors.yaml` with `schema: pi-atdd/selectors/v1` and `selectors: [ ... ]`. IDs must be unique; no supplied custom source can overwrite an existing bundled convention. A source hash change requires deliberate revalidation.
 
-`sources:` and `selectors:` remain supported for explicit testing/migration overrides, but are not needed for normal installation. New package-wide conventions should be added as reviewed, versioned YAML and tested for graph references and applicability.
+`sources:` and `selectors:` remain supported for explicit testing/migration overrides, but are not needed for normal installation. New package-wide conventions are reviewed in ATDD, not in this adapter. Dependabot proposes updates to the canonical dependency.
 
 ## Current scope and exclusions
 
@@ -116,5 +105,5 @@ Every convention id is `<profile>.<area>.<rule>` (profile: `planner`, `tester`, 
 
 - `conventions/aliases.json` maps all 358 v0.2.0 ids to the new ids (one-to-one, plus the 46 sidecar split-part ids). Old ids keep resolving in selectors, extension graphs and challenges.
 - `conventions/provenance.json` records old and new path and SHA-256 for every file; restoring the old `rule_id` reproduces the v0.2.0 bytes exactly. `relationships.yaml` is re-keyed and isomorphic to v0.2.0 (508 edges, 44 external).
-- `catalog/pi-atdd/` holds package-authored conventions, starting with `shared.convention.propose`: agents propose new or changed rules with evidence and never edit active ones.
+- `catalog/pi-atdd/` historically held package-authored conventions, now owned by ATDD; its installed data keeps the source path, starting with `shared.convention.propose`: agents propose new or changed rules with evidence and never edit active ones.
 - Tooling: `tools/profile-naming/` (`map.py`, `move.py`, `sidecar.py`, `probe.ts`). Tests: `tests/profile-naming.test.ts` (N-001 to N-005).

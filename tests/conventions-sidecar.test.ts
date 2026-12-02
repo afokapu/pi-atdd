@@ -1,6 +1,7 @@
 // URN: test:pi-atdd:conventions-sidecar:E001-UNIT-002
 // Acceptance: acc:pi-atdd:E001-UNIT-002
 // The frozen convention sidecar stays pinned to the canonical YAML it was derived from.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
@@ -8,15 +9,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const SIDECAR = join(ROOT, "conventions-sidecar");
+const SIDECAR = join(CONVENTIONS_ROOT, "conventions-sidecar");
 const sha = (p: string) => createHash("sha256").update(readFileSync(p)).digest("hex");
 const manifest = JSON.parse(readFileSync(join(SIDECAR, "manifest.json"), "utf8"));
-const aliases: Record<string, string> = JSON.parse(readFileSync(join(ROOT, "conventions/aliases.json"), "utf8")).aliases;
+const aliases: Record<string, string> = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/aliases.json"), "utf8")).aliases;
 
 test("every frozen sidecar is pinned to the current canonical source and to its own digest", () => {
   const drift: string[] = [];
   for (const [id, e] of Object.entries<any>(manifest.entries)) {
-    if (sha(join(ROOT, e.sourcePath)) !== e.sourceSha256) drift.push("source changed: " + id);
+    if (sha(join(CONVENTIONS_ROOT, e.sourcePath)) !== e.sourceSha256) drift.push("source changed: " + id);
     if (sha(join(SIDECAR, e.file)) !== e.sidecarSha256) drift.push("sidecar edited without re-audit: " + id);
     assert.equal(e.auditVerdict, "PASS", id);
   }
@@ -46,7 +47,7 @@ test("shared nodes referenced by sidecars exist", () => {
 test("every split is pinned, has one obligation per part, and its alias resolves to all parts", () => {
   const overlay = JSON.parse(readFileSync(join(SIDECAR, "graph-overlay.json"), "utf8"));
   for (const [id, e] of Object.entries<any>(manifest.splits ?? {})) {
-    assert.equal(sha(join(ROOT, e.sourcePath)), e.sourceSha256, "source changed: " + id);
+    assert.equal(sha(join(CONVENTIONS_ROOT, e.sourcePath)), e.sourceSha256, "source changed: " + id);
     assert.equal(sha(join(SIDECAR, e.file)), e.sidecarSha256, "split edited without re-audit: " + id);
     const s = JSON.parse(readFileSync(join(SIDECAR, e.file), "utf8"));
     for (const p of s.parts) assert.ok(typeof p.then === "string" && p.then.trim(), p.rule_id + ": then");

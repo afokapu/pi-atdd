@@ -1,5 +1,6 @@
 // URN: test:pi-atdd:resolve-activation:atd-50-catalog-ci
 // Acceptance: acc:pi-atdd:plt-98-a01
+import { conventionPath } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ test("CI runs offline catalog drift check without legacy checkouts or smoke scri
 });
 
 test("vendored lock pins sources, content and offline catalog resolution", () => {
-  const lock = JSON.parse(readFileSync(new URL("vendor/catalog.lock.json", root), "utf8")) as {
+  const lock = JSON.parse(readFileSync(conventionPath("vendor/catalog.lock.json"), "utf8")) as {
     sources: Array<{ id: string; kind: string; revision?: string; sha256: string; overrides?: string[] }>;
   };
   const bundled = bundledSources();
@@ -40,7 +41,7 @@ test("offline additions resolve cross-source dependencies without changing pinne
   const cwd = mkdtempSync(join(tmpdir(), "atd-50-extra-"));
   try {
     const bundled = bundledSources();
-    const lock = JSON.parse(readFileSync(new URL("vendor/catalog.lock.json", root), "utf8")) as {
+    const lock = JSON.parse(readFileSync(conventionPath("vendor/catalog.lock.json"), "utf8")) as {
       sources: Array<{ id: string; sha256: string }>;
     };
     const checkPinned = () => {

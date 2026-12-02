@@ -1,6 +1,7 @@
 // URN: test:pi-atdd:swap:plt-84-sn-003
 // Acceptance: acc:pi-atdd:plt-84-sn-003
 // Swap test: a differently structured fixture, only the profile changes, zero rule or selector edits.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { loadProfile } from "../src/profile.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const catalog = loadCatalog(loadConfig(ROOT).sources, ROOT);
-const bun = loadProfile(join(ROOT, "profiles/stacks/default.json"));
+const bun = loadProfile(join(CONVENTIONS_ROOT, "profiles/stacks/default.json"));
 const hex = loadProfile(join(ROOT, "tests/fixtures/swap/ts-hexagon.profile.json"));
 
 // Each situation is role-level. The path is the same situation written in each fixture's own layout.

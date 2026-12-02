@@ -1,13 +1,14 @@
 // URN: test:pi-atdd:hand-off-context:plt-123-a01
 // Acceptance: acc:pi-atdd:plt-123-a01
 // PLT-123: the optional coach-state section in shared.handoff.record-contents.
+import { conventionPath } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { buildHandoff, extractIssueIds, extractPullRequests } from "../src/context-handoff.ts";
 
-const FILE = new URL("../catalog/pi-atdd/conventions/shared/handoff/shared.handoff.record-contents.convention.yaml", import.meta.url);
+const FILE = conventionPath("catalog/pi-atdd/conventions/shared/handoff/shared.handoff.record-contents.convention.yaml");
 const rule = parse(readFileSync(FILE, "utf8")) as {
   rule_id: string; statement: string; content: { normative_text: string; fix_hint: string; exceptions: string[] };
 };

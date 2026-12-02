@@ -1,5 +1,6 @@
 // URN: test:pi-atdd:activation-selectors:E004-UNIT-401
 // Acceptance: acc:pi-atdd:E004-UNIT-401
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -11,8 +12,8 @@ import { generateSelectors, loadPolicy, renderGenerated } from "../src/selector-
 const ROOT = join(fileURLToPath(new URL("..", import.meta.url)));
 const config = loadConfig(ROOT);
 const catalog = loadCatalog(config.sources, ROOT);
-const policy = loadPolicy(join(ROOT, "selectors/generation-policy.yaml"));
-const generate = () => generateSelectors({ neutralRoot: join(ROOT, "conventions-neutral"), policy,
+const policy = loadPolicy(join(CONVENTIONS_ROOT, "selectors/generation-policy.yaml"));
+const generate = () => generateSelectors({ neutralRoot: join(CONVENTIONS_ROOT, "conventions-neutral"), policy,
   ruleIds: new Set(catalog.rules.keys()), profile: config.profile,
   edges: catalog.edges, unresolvedEdges: catalog.unresolvedEdges });
 const generated = generate();
@@ -20,7 +21,7 @@ const ids = (task: string, path: string, operation: string) =>
   resolveContext(catalog, config.selectors, task, [path], operation, 100).matchingIds;
 
 test("the committed generated selectors equal a fresh generation (no hand edits, no drift)", () => {
-  assert.equal(readFileSync(join(ROOT, "selectors/generated.yaml"), "utf8"), renderGenerated(generated.selectors));
+  assert.equal(readFileSync(join(CONVENTIONS_ROOT, "selectors/generated.yaml"), "utf8"), renderGenerated(generated.selectors));
 });
 
 test("every neutral rule with an observable file-kind fact is generated or reported, never dropped", () => {
@@ -63,5 +64,5 @@ test("generation is deterministic and ids are unique", () => {
   assert.equal(renderGenerated(again.selectors), renderGenerated(generated.selectors));
   const seen = new Set(generated.selectors.map(s => s.id));
   assert.equal(seen.size, generated.selectors.length);
-  assert.equal(readYaml(join(ROOT, "selectors/generated.yaml")).schema, "pi-atdd/selectors/v1");
+  assert.equal(readYaml(join(CONVENTIONS_ROOT, "selectors/generated.yaml")).schema, "pi-atdd/selectors/v1");
 });

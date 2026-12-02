@@ -1,6 +1,7 @@
 // URN: test:pi-atdd:PLT-103:A0-001
 // Acceptance: acc:pi-atdd:plt-103-a0-001
 // Every legacy split-part id (46, from the PLT-81 split sidecars) resolves at runtime to its profile-first part id.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { join } from "node:path";
 import { bundledAliases, canonicalRuleId } from "../src/catalog.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const manifest = JSON.parse(readFileSync(join(ROOT, "conventions-sidecar/manifest.json"), "utf8"));
+const manifest = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions-sidecar/manifest.json"), "utf8"));
 const splitPairs: [string, string][] = Object.values<any>(manifest.splits).flatMap(e =>
   e.legacyParts.map((old: string, i: number) => [old, e.parts[i]] as [string, string]));
 

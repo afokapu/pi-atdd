@@ -7,6 +7,7 @@
 // family, tier-level and per-run override, fail-closed); 3 a seeded brief that hard-codes a model name is
 // flagged; 4 no model names in the repo's rules. Criterion 5 (draft PR, green suite, nothing merged) is
 // checked by the PR process, not by this file.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -48,7 +49,7 @@ test("PLT-97-ACC-1: the four shared.model rules load from the package and reach 
 });
 
 test("PLT-97-ACC-1: the policy states the owner rule (tiers by role, escalation, providers, no names)", () => {
-  const text = (id: string) => readFileSync(join(ROOT, "catalog/pi-atdd/conventions/shared/model", id + ".convention.yaml"), "utf8")
+  const text = (id: string) => readFileSync(join(CONVENTIONS_ROOT, "catalog/pi-atdd/conventions/shared/model", id + ".convention.yaml"), "utf8")
     .replace(/\s+/g, " ");
   assert.match(text("shared.model.tier-by-role"), /planners?, testers?, coders? and bounded-task operators?.*low.*coordinators? and coach(es)?.*medium/i);
   assert.match(text("shared.model.tier-by-role"), /high.*xhigh.*explicit owner request.*named task/i);
@@ -150,7 +151,7 @@ test("PLT-97-ACC-2: role choice follows the owner rule and fails closed", () => 
 
 // ---- PLT-97 pins: ids and digests come from vendor/catalog.lock.json, never from counts ----
 test("PLT-97-PINS: every locked source matches the bundled source and its shipped digest", () => {
-  const lock = JSON.parse(readFileSync(join(ROOT, "vendor/catalog.lock.json"), "utf8")) as {
+  const lock = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "vendor/catalog.lock.json"), "utf8")) as {
     sources: { id: string; sha256: string; revision?: string }[];
   };
   const bundled = bundledSources();
@@ -189,6 +190,6 @@ test("PLT-97-ACC-4: no convention file in the repository names a model", () => {
       }
     }
   };
-  for (const d of ["catalog", "conventions", "vendor"]) walk(join(ROOT, d));
+  for (const d of ["catalog", "conventions", "vendor"]) walk(join(CONVENTIONS_ROOT, d));
   assert.deepEqual(offenders, []);
 });

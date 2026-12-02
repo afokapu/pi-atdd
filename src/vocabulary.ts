@@ -3,11 +3,11 @@
 // The maps are the data in conventions/aliases.json; every function returns the input unchanged when it is not a legacy name.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CONVENTIONS_ROOT } from "./convention-package.ts";
 import { parse } from "yaml";
 
 // Local, not imported from catalog.ts: catalog.ts imports these helpers, so importing back would be a cycle.
-const packageRoot = fileURLToPath(new URL("../", import.meta.url));
+const packageRoot = CONVENTIONS_ROOT;
 const LEGACY_TERMS_TABLE = join(packageRoot, "conventions/legacy-terms.yaml");
 
 type AliasDoc = {

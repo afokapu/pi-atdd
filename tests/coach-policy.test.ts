@@ -4,6 +4,7 @@
 // Acceptance: acc:pi-atdd:plt-100-c-003 (unclear risk takes the higher tier; decision log; trivial requests)
 // Acceptance: acc:pi-atdd:plt-100-c-004 (the coach rules load from the package source and are selected)
 // Acceptance: acc:pi-atdd:plt-100-c-005 (seeded "Coach edits repo code or opens a code PR itself" is flagged)
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -81,7 +82,7 @@ test("C-004 the coach rules load from the package source, belong to the coach pr
     const merge = resolveContext(catalog, selectors, "Coach: merge without owner approval", [], "task");
     for (const id of ["coach.policy.action-tiers", "coach.policy.decision-log"]) assert.ok(merge.matchingIds.includes(id), id);
     // the tier table is in the convention text (text-only enforcement is still stated there)
-    const tiers = readFileSync(join(ROOT, "catalog/pi-atdd/conventions/coach/policy/coach.policy.action-tiers.convention.yaml"), "utf8");
+    const tiers = readFileSync(join(CONVENTIONS_ROOT, "catalog/pi-atdd/conventions/coach/policy/coach.policy.action-tiers.convention.yaml"), "utf8");
     for (const t of ["Act alone", "Act, then report", "Ask the owner first", "Never:"]) assert.ok(tiers.includes(t), t);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
