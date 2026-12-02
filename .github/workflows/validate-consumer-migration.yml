@@ -1,0 +1,37 @@
+name: Validate canonical consumer against original public snapshot
+on:
+  push:
+    branches: [refactor/consume-canonical-conventions]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install original public catalog as an npm data dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/conventions"
+          git archive 979da3ace32b11e82733efabcc219d64a4f662c6 catalog conventions conventions-neutral conventions-sidecar profiles selectors vendor | tar -xf - -C "$RUNNER_TEMP/conventions"
+          printf '%s\n' '{"name":"@forgeonehundred/atdd-conventions","version":"0.1.0","files":["catalog","conventions","conventions-neutral","conventions-sidecar","profiles","selectors","vendor"]}' > "$RUNNER_TEMP/conventions/package.json"
+          (cd "$RUNNER_TEMP/conventions" && npm pack --pack-destination "$RUNNER_TEMP" >/dev/null 2>&1)
+          npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false "$RUNNER_TEMP/forgeonehundred-atdd-conventions-0.1.0.tgz"
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        with:
+          tool: jj-cli@0.46.0
+      - name: Validate adapter and report all failing tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check > "$RUNNER_TEMP/check.log" 2>&1 || { grep -A 22 -E '^not ok|error TS' "$RUNNER_TEMP/check.log" || true; tail -15 "$RUNNER_TEMP/check.log"; exit 1; }
+          tail -15 "$RUNNER_TEMP/check.log"
+          npm pack --dry-run --json > "$RUNNER_TEMP/pack.json"
+          node -e 'const p=require(process.argv[1])[0]; if (p.files.some(f=>/^(catalog|conventions|conventions-neutral|conventions-sidecar|profiles|selectors|vendor)\//.test(f.path))) throw Error("duplicate convention data");' "$RUNNER_TEMP/pack.json"
