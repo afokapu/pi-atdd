@@ -2,12 +2,12 @@
 // stack's paths, suffixes, idioms and tools. Keys come from the frozen vocabulary (profiles/vocabulary.yaml v3).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CONVENTIONS_ROOT } from "./convention-package.ts";
 import { canonicalKey, expandKeys, loadVocabulary } from "./profile-vocabulary.ts";
 import { GraphError, matchesGlob, type Selector } from "./catalog.ts";
 
 export type StructureProfile = { schema: string; stack: string; vocabularyVersion: number; extends?: string; values: Record<string, unknown> };
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const ROOT = CONVENTIONS_ROOT;
 export const DEFAULT_PROFILE = "default";
 /** Roles that name a layer of the code, in the order a path is assigned to one. */
 export const LAYER_ROLES = ["domain", "application", "integration", "presentation", "composition_root"] as const;

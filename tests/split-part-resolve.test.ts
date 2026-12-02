@@ -1,6 +1,7 @@
 // PLT-119: each legacy split-part id resolves, through the catalog, to a loaded rule: the loaded parent (option 2).
 // URN: test:pi-atdd:PLT-119:A1-001
 // Acceptance: acc:pi-atdd:plt-119-a1-001
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -9,8 +10,8 @@ import { join } from "node:path";
 import { canonicalRuleId, loadCatalog, loadConfig, resolveLegacyReference, type Catalog } from "../src/catalog.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const aliasDoc = JSON.parse(readFileSync(join(ROOT, "conventions/aliases.json"), "utf8"));
-const manifest = JSON.parse(readFileSync(join(ROOT, "conventions-sidecar/manifest.json"), "utf8"));
+const aliasDoc = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/aliases.json"), "utf8"));
+const manifest = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions-sidecar/manifest.json"), "utf8"));
 
 function catalog(): Catalog {
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-split-"));

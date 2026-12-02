@@ -3,6 +3,7 @@
 // legacy-vocabulary activation and its sunset transition.
 // URN: test:pi-atdd:PLT-103:A2-002
 // Acceptance: acc:pi-atdd:plt-103-a2-002
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -17,7 +18,7 @@ import {
 } from "../src/vocabulary.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const aliasDoc = JSON.parse(readFileSync(join(ROOT, "conventions/aliases.json"), "utf8"));
+const aliasDoc = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/aliases.json"), "utf8"));
 
 function bundled(): { catalog: Catalog; selectors: Selector[] } {
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-vocab-surfaces-"));
@@ -59,7 +60,7 @@ test("URN: the acceptance schema reads the legacy train scheme and the table's u
 test("URN: no vendored or neutral URN uses the camel-case scheme userSystemFlow (the owner table is user-system-flow)", () => {
   const hits: string[] = [];
   for (const dir of ["vendor/atdd-bun/conventions", "conventions-neutral"]) {
-    for (const file of filesUnder(join(ROOT, dir), f => /\.(yaml|json)$/.test(f))) {
+    for (const file of filesUnder(join(CONVENTIONS_ROOT, dir), f => /\.(yaml|json)$/.test(f))) {
       const text = readFileSync(file, "utf8");
       if (/\b(acc|test):userSystemFlow:/.test(text)) hits.push(relative(ROOT, file));
     }
@@ -89,7 +90,7 @@ test("identifiers: no hyphenated identifier ends in Id or Ids in vendored or neu
   const pattern = /\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?:Id|Ids)\b/g;
   const hits: string[] = [];
   for (const dir of ["vendor/atdd-bun/conventions", "conventions-neutral"]) {
-    for (const file of filesUnder(join(ROOT, dir), f => /\.(yaml|json)$/.test(f))) {
+    for (const file of filesUnder(join(CONVENTIONS_ROOT, dir), f => /\.(yaml|json)$/.test(f))) {
       for (const m of readFileSync(file, "utf8").matchAll(pattern)) hits.push(relative(ROOT, file) + ": " + m[0]);
     }
   }
@@ -97,7 +98,7 @@ test("identifiers: no hyphenated identifier ends in Id or Ids in vendored or neu
 });
 
 test("identifiers: the flow-router resolution model is valid TypeScript (flowRouterId, not flow-routerId)", () => {
-  const text = readFileSync(join(ROOT, "vendor/atdd-bun/conventions/coder/flow-router/coder.flow-router.resolution-model-exists.convention.yaml"), "utf8");
+  const text = readFileSync(join(CONVENTIONS_ROOT, "vendor/atdd-bun/conventions/coder/flow-router/coder.flow-router.resolution-model-exists.convention.yaml"), "utf8");
   assert.match(text, /flowRouterId: string;/);
   assert.match(text, /userSystemFlowId: string;/);
   assert.doesNotMatch(text, /flow-routerId/);
@@ -150,7 +151,7 @@ test("sunset: the advisory switches to strict 60 days after the release date, an
 });
 
 test("sunset: the mapping table's sunset is the same rule the transition function applies", () => {
-  const table = parse(readFileSync(join(ROOT, "conventions/legacy-terms.yaml"), "utf8"));
+  const table = parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/legacy-terms.yaml"), "utf8"));
   assert.equal(table.sunset.until_date, "advisory");
   assert.equal(table.sunset.after_date, "strict");
   assert.match(table.sunset.rule, /60 days after the release/);

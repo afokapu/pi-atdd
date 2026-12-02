@@ -7,6 +7,7 @@
 // 2 CHANGELOG.md is in Pi's format (## [x.y.z] - YYYY-MM-DD) with a heading for that version,
 //   newest first, so Pi's "Extension Updates" can read it;
 // 3 the licence status of vendor/atdd-bun and vendor/atdd-flow is recorded in docs.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
@@ -59,7 +60,7 @@ test("the licence status of the vendored ATDD-Bun and ATDD-Flow content is recor
 });
 
 test("vendor/atdd-flow ships the MIT licence notice of its upstream", () => {
-  const path = resolve(root, "vendor/atdd-flow/LICENSE");
+  const path = resolve(CONVENTIONS_ROOT, "vendor/atdd-flow/LICENSE");
   assert.ok(existsSync(path), "vendor/atdd-flow/LICENSE is required by the MIT licence (notice must travel with copies)");
   const text = readFileSync(path, "utf8");
   assert.match(text, /^MIT License$/m);

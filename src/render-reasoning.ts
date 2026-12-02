@@ -1,7 +1,7 @@
 /** Bounded, provenance-preserving reasoning packages for Pi agents. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { conventionPath } from "./convention-package.ts";
 import { parse } from "yaml";
 import type { Proof } from "./inference.ts";
 import type { Reconciliation, Activation } from "./reasoning-context.ts";
@@ -58,7 +58,7 @@ function section(item:Activation, r:Reconciliation):string {
   ].filter(Boolean).join("\n");
 }
 /** ATD-45: imperative one-line pointers for the location rules, delivered instead of the full text at edit and create. */
-export function loadPointers(file=fileURLToPath(new URL("../selectors/pointers.yaml",import.meta.url))):Record<string,string>{
+export function loadPointers(file=conventionPath("selectors/pointers.yaml")):Record<string,string>{
   const doc=parse(readFileSync(file,"utf8")) as {schema?:string;pointers?:Record<string,string>};
   if(doc.schema!=="pi-atdd/pointers/v1"||!doc.pointers)throw new Error("invalid pointers file: "+file);
   return doc.pointers;

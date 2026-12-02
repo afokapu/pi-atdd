@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CONVENTIONS_ROOT } from "./convention-package.ts";
 import { parseDocument } from "yaml";
 import { DEFAULT_PROFILE, expandRoleSelectors, loadProfile, profileByName, type StructureProfile } from "./profile.ts";
 import {
@@ -421,22 +421,24 @@ export function resolveContext(catalog: Catalog, selectors: Selector[], task: st
   };
 }
 /** Fixed, audited snapshots included in the Pi package; no runtime network dependency. */
-export const packageRoot = fileURLToPath(new URL("../", import.meta.url));
+export const packageRoot = CONVENTIONS_ROOT;
 export function bundledSources(): SourceSpec[] {
-  return [
-    { id: "ATDD-Bun", path: join(packageRoot, "vendor/atdd-bun"), kind: "bun",
-      revision: "5945d97e18310e7c862c08e73985400935d21346",
-      sha256: "fb6173026d0a5caef9de4ad7daa6433cfe36e6aca5bccdc826b1e5a92903a28a" },
-    { id: "ATDD-Flow", path: join(packageRoot, "vendor/atdd-flow"), kind: "flow",
-      revision: "2a66019a5ecf2b7a9f999ebfa04d04c9f548f19a",
-      sha256: "61665ba225ffc6c0bed6952aa8f8c9d9c0e2f0d7df3982662a2cdf50eb327438" },
-    // Package-authored conventions (PLT-87): rules owned by pi-atdd itself, not mirrored upstream.
-    // PLT-96 added the shared/coder/planner tracker rules and catalog/pi-atdd/relationships.yaml; pin re-reviewed.
-    { id: "pi-atdd", path: join(packageRoot, "catalog/pi-atdd"), kind: "extension",
-      sha256: "0cd676894b4c8796ce288ac17b8993978115accd315926e66b5e8e2e2ad60e96",
-      overrides: ["planner.plan.confirm-binds-an-issue"] },
-  ];
+  // Pins belong to the reviewed convention release, not to the harness adapter.
+  const lock = JSON.parse(readFileSync(join(packageRoot, "vendor/catalog.lock.json"), "utf8"));
+  if (lock.schema !== "pi-atdd/catalog-lock/v1" || !Array.isArray(lock.sources) || !lock.sources.length)
+    throw new GraphError("invalid canonical convention catalog lock");
+  const seen = new Set<string>();
+  return lock.sources.map((src: SourceSpec) => {
+    if (typeof src.id !== "string" || !src.id || seen.has(src.id) ||
+        !["bun", "flow", "extension"].includes(src.kind) || typeof src.path !== "string" ||
+        isAbsolute(src.path) || src.path.split(/[\\/]/).includes("..") ||
+        typeof src.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(src.sha256))
+      throw new GraphError("invalid canonical convention source " + src.id);
+    seen.add(src.id);
+    return { ...src, path: join(packageRoot, src.path) };
+  });
 }
+
 function selectorFile(file: string): Selector[] {
   const data = readYaml(file);
   if (data.schema !== "pi-atdd/selectors/v1" || !Array.isArray(data.selectors))

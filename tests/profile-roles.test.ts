@@ -1,6 +1,7 @@
 // URN: test:pi-atdd:profile-roles:plt-84-sn-003
 // Acceptance: acc:pi-atdd:plt-84-sn-003
 // A structure profile maps roles to paths; role selectors expand through it; the frozen vocabulary is pinned.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
@@ -9,13 +10,13 @@ import { join } from "node:path";
 import { loadProfile, roleOfPath, expandRoleSelectors, profileProblems } from "../src/profile.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const bun = loadProfile(join(ROOT, "profiles/stacks/default.json"));
+const bun = loadProfile(join(CONVENTIONS_ROOT, "profiles/stacks/default.json"));
 const hex = loadProfile(join(ROOT, "tests/fixtures/swap/ts-hexagon.profile.json"));
 
 test("vocabulary v4 is frozen: the file matches its pinned digest", () => {
-  const lock = JSON.parse(readFileSync(join(ROOT, "profiles/vocabulary.lock.json"), "utf8"));
+  const lock = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "profiles/vocabulary.lock.json"), "utf8"));
   assert.equal(lock.version, 4);
-  assert.equal(createHash("sha256").update(readFileSync(join(ROOT, "profiles/vocabulary.yaml"))).digest("hex"), lock.sha256);
+  assert.equal(createHash("sha256").update(readFileSync(join(CONVENTIONS_ROOT, "profiles/vocabulary.yaml"))).digest("hex"), lock.sha256);
 });
 
 test("profiles use only vocabulary keys and well-typed values", () => {

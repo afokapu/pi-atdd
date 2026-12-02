@@ -2,7 +2,7 @@
 // A stack-neutral convention core may only reference keys that this module accepts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CONVENTIONS_ROOT } from "./convention-package.ts";
 import { parse } from "yaml";
 
 export const PROFILE_GROUPS = ["roles", "roots", "layout", "suffix", "urn", "idiom", "enforcement", "tooling"] as const;
@@ -15,7 +15,7 @@ export type Vocabulary = {
   groups: Record<ProfileGroup, { doc: string; params?: Record<string, string[]>; keys: Record<string, { type: string; doc: string; example?: string }> }>;
 };
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const ROOT = CONVENTIONS_ROOT;
 export const VOCABULARY_PATH = join(ROOT, "profiles", "vocabulary.yaml");
 
 export function loadVocabulary(path = VOCABULARY_PATH): Vocabulary {

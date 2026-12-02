@@ -5,6 +5,7 @@
 // Acceptance: acc:pi-atdd:plt-87-n-004
 // Acceptance: acc:pi-atdd:plt-87-n-005
 // Profile-first convention ids: lint, lossless alias map, profile selection, same activation.
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
@@ -20,9 +21,9 @@ import { probe } from "../tools/profile-naming/probe.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-const aliasDoc = JSON.parse(readFileSync(join(ROOT, "conventions/aliases.json"), "utf8"));
+const aliasDoc = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/aliases.json"), "utf8"));
 const aliases: Record<string, string> = aliasDoc.aliases;
-const provenance = JSON.parse(readFileSync(join(ROOT, "conventions/provenance.json"), "utf8")).files;
+const provenance = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/provenance.json"), "utf8")).files;
 
 function bundled(): { catalog: Catalog; selectors: Selector[]; cwd: string; done: () => void } {
   const cwd = mkdtempSync(join(tmpdir(), "pi-atdd-naming-"));
@@ -63,7 +64,7 @@ test("N-002 the alias map covers all 358 old ids one-to-one and every old id res
 // PLT-103: the vocabulary rename changes rule text on purpose. Each renamed file is proved against its PLT-87 pin by
 // reverse-replaying the recorded edits (conventions/provenance-vocabulary.json): every recorded position must match,
 // and the replay must restore the PLT-87 bytes, which then restore the PLT-81 bytes when the rule_id is put back.
-const vocabulary = JSON.parse(readFileSync(join(ROOT, "conventions/provenance-vocabulary.json"), "utf8"));
+const vocabulary = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions/provenance-vocabulary.json"), "utf8"));
 const vocabularyByOldPath = new Map<string, any>(vocabulary.files.map((f: any) => [f.oldPath, f]));
 
 test("N-002 rule content is byte-identical to v0.2.0 apart from the rule_id field (PLT-103: through the recorded vocabulary edits)", () => {
@@ -73,7 +74,7 @@ test("N-002 rule content is byte-identical to v0.2.0 apart from the rule_id fiel
     const v = vocabularyByOldPath.get(r.newPath);
     if (v) {
       assert.equal(v.prevSha256, r.newSha256, "PLT-87 pin of " + r.newPath);
-      const nowBytes = readFileSync(join(ROOT, v.newPath));
+      const nowBytes = readFileSync(join(CONVENTIONS_ROOT, v.newPath));
       assert.equal(sha(nowBytes), v.newSha256, "renamed file drifted: " + v.newPath);
       const lines = nowBytes.toString("utf8").split("\n");
       const byLine = new Map<number, [number, string, string][]>();
@@ -92,18 +93,18 @@ test("N-002 rule content is byte-identical to v0.2.0 apart from the rule_id fiel
       assert.ok(i >= 0, r.newPath);
       lines[i] = "rule_id: " + r.old;
       assert.equal(sha(Buffer.from(lines.join("\n"), "utf8")), r.oldSha256, "content changed beyond the id: " + r.old);
-      assert.ok(!existsSync(join(ROOT, r.oldPath)), "old path still present: " + r.oldPath);
-      if (v.newPath !== r.newPath) assert.ok(!existsSync(join(ROOT, r.newPath)), "PLT-87 path still present: " + r.newPath);
+      assert.ok(!existsSync(join(CONVENTIONS_ROOT, r.oldPath)), "old path still present: " + r.oldPath);
+      if (v.newPath !== r.newPath) assert.ok(!existsSync(join(CONVENTIONS_ROOT, r.newPath)), "PLT-87 path still present: " + r.newPath);
       continue;
     }
-    const now = readFileSync(join(ROOT, r.newPath));
+    const now = readFileSync(join(CONVENTIONS_ROOT, r.newPath));
     assert.equal(sha(now), r.newSha256, "moved file drifted: " + r.newPath);
     const lines = now.toString("utf8").split("\n");
     const i = lines.findIndex(l => l === "rule_id: " + r.new);
     assert.ok(i >= 0, r.newPath);
     lines[i] = "rule_id: " + r.old;
     assert.equal(sha(Buffer.from(lines.join("\n"), "utf8")), r.oldSha256, "content changed beyond the id: " + r.old);
-    assert.ok(!existsSync(join(ROOT, r.oldPath)), "old path still present: " + r.oldPath);
+    assert.ok(!existsSync(join(CONVENTIONS_ROOT, r.oldPath)), "old path still present: " + r.oldPath);
   }
 });
 
@@ -209,19 +210,19 @@ test("N-005 shared.convention.propose is authored in the PLT-81 format, audited 
     assert.equal(rule.source, "pi-atdd");
     for (const p of PROFILES) assert.ok(rulesForProfile(b.catalog, p).includes(id), p);
     // the rules PLT-87 requires it to carry
-    const text = readFileSync(join(ROOT, rule.file.replace(/^pi-atdd\//, "catalog/pi-atdd/")), "utf8");
+    const text = readFileSync(join(CONVENTIONS_ROOT, rule.file.replace(/^pi-atdd\//, "catalog/pi-atdd/")), "utf8");
     for (const must of [/never creates, edits, disables or deletes an active convention/, /concrete evidence/,
       /names the profile and area/, /never\s+applied to the task in which it was raised/, /experiments enter through the same path/i,
       /coach collects/, /independent auditor/, /owner approves or declines/, /declined, with the reason/])
       assert.match(text.replace(/\s+/g, " "), new RegExp(must.source.replace(/\\s\+/g, " "), must.flags), must.source);
     // PLT-81 sidecar: pinned to the source, PASS, one obligation, every segment traced
-    const manifest = JSON.parse(readFileSync(join(ROOT, "conventions-sidecar/manifest.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions-sidecar/manifest.json"), "utf8"));
     const e = manifest.entries[id];
     assert.equal(e.auditVerdict, "PASS");
-    assert.equal(sha(readFileSync(join(ROOT, e.sourcePath))), e.sourceSha256);
+    assert.equal(sha(readFileSync(join(CONVENTIONS_ROOT, e.sourcePath))), e.sourceSha256);
     assert.match(e.authoredBy.author, /^pi-claude-cli\/claude-opus-5-5/);
     assert.match(e.authoredBy.auditor, /^openai-codex\/gpt-6\.1-sol/);
-    const side = JSON.parse(readFileSync(join(ROOT, "conventions-sidecar", e.file), "utf8"));
+    const side = JSON.parse(readFileSync(join(CONVENTIONS_ROOT, "conventions-sidecar", e.file), "utf8"));
     assert.equal(side.rule_id, id);
     assert.ok(side.then && side.trace.length > 0 && side.activation.fires.length && side.activation.doesNotFire.length);
     // the bundled selector activates it from task wording

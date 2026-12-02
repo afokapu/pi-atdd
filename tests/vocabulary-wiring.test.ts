@@ -3,6 +3,7 @@
 // production catalog and CLI. The activation limit for plain-file edits is stated and tested.
 // URN: test:pi-atdd:PLT-103:A2-003
 // Acceptance: acc:pi-atdd:plt-103-a2-003
+import { CONVENTIONS_ROOT } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -174,7 +175,7 @@ test("activation limit: an edit to a plain file such as README.md does not activ
 });
 
 test("activation limit: the convention states the limit, so the rule text and the PR agree", () => {
-  const text = readFileSync(join(ROOT, "catalog/pi-atdd/conventions/shared/vocabulary/shared.vocabulary.legacy-terms.convention.yaml"), "utf8");
+  const text = readFileSync(join(CONVENTIONS_ROOT, "catalog/pi-atdd/conventions/shared/vocabulary/shared.vocabulary.legacy-terms.convention.yaml"), "utf8");
   assert.match(text, /Activation limit/);
   assert.match(text, /README\.md/);
   assert.match(text, /never the file content/);

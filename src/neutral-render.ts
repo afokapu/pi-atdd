@@ -4,10 +4,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { CONVENTIONS_ROOT } from "./convention-package.ts";
 import type { StructureProfile } from "./profile.ts";
 
-export const ROOT = fileURLToPath(new URL("..", import.meta.url));
+export const ROOT = CONVENTIONS_ROOT;
 export const NEUTRAL_DIR = join(ROOT, "conventions-neutral");
 
 /** Sidecar fields whose reader is the agent (conventions-sidecar/README.md, "Format"). */

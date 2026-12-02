@@ -1,5 +1,6 @@
 // URN: test:pi-atdd:resolve-activation:plt-98-a01
 // Acceptance: acc:pi-atdd:plt-98-a01
+import { conventionPath } from "../src/convention-package.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { join } from "node:path";
 import { bundledSources, digestSource, loadCatalog, loadConfig, resolveContext, GraphError } from "../src/catalog.ts";
 
 // PLT-98 pin: ids, kinds, revisions and digests come from vendor/catalog.lock.json, never from counts.
-const PINNED = JSON.parse(readFileSync(new URL("../vendor/catalog.lock.json", import.meta.url), "utf8")) as {
+const PINNED = JSON.parse(readFileSync(conventionPath("vendor/catalog.lock.json"), "utf8")) as {
   sources: Array<{ id: string; kind: string; revision?: string; sha256: string }>;
 };
 const pinnedTuples = (list: Array<{ id: string; kind: string; revision?: string; sha256: string }>) =>

@@ -2,7 +2,7 @@
 // (core.activation.facts, observability "observable_now"), not written by hand per feature.
 // Delivery tier: rules listed in the policy are delivered at edit, create and review; every other generated rule
 // is delivered at review only, so one edit never floods the page budget. Unmappable values are reported, never dropped.
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { bundledSources, GraphError, loadCatalog, packageRoot, readYaml, type Selector } from "./catalog.ts";
@@ -130,8 +130,8 @@ export function main(): number {
     policy: loadPolicy(join(packageRoot, "selectors/generation-policy.yaml")),
     ruleIds: new Set(catalog.rules.keys()), profile: profileByName(DEFAULT_PROFILE),
     edges: catalog.edges, unresolvedEdges: catalog.unresolvedEdges });
-  writeFileSync(join(packageRoot, "selectors/generated.yaml"), renderGenerated(selectors));
-  console.log(JSON.stringify({ generated: selectors.length, withObservableFileKind: report.withObservableFileKind.length,
+  process.stdout.write(renderGenerated(selectors));
+  console.error(JSON.stringify({ generated: selectors.length, withObservableFileKind: report.withObservableFileKind.length,
     notInCatalog: report.notInCatalog.length, noMappableFact: report.noMappableFact.length, blockedByUnresolved: report.blockedByUnresolved.length, termOnly: report.termOnly.length,
     unmappedValues: report.unmappedValues, unmappedOperations: report.unmappedOperations }, null, 1));
   return 0;
