@@ -41,8 +41,8 @@ test("every PLT-87 rule id the rename changed resolves to its renamed rule in th
 
 test("every moved convention path has its new file and no longer has the old one", () => {
   for (const [old, next] of Object.entries<string>(aliasDoc.movedPaths)) {
-    assert.ok(existsSync(join(CONVENTIONS_ROOT, next)), "new path exists: " + next);
-    assert.ok(!existsSync(join(CONVENTIONS_ROOT, old)), "old path is gone: " + old);
+    assert.ok(existsSync(join(next.startsWith("tests/") ? ROOT : CONVENTIONS_ROOT, next)), "new path exists: " + next);
+    assert.ok(!existsSync(join(old.startsWith("tests/") ? ROOT : CONVENTIONS_ROOT, old)), "old path is gone: " + old);
   }
   assert.ok(Object.keys(aliasDoc.movedPaths).length >= 100);
 });
