@@ -5,8 +5,10 @@ on:
     branches: [main]
 permissions:
   contents: read
+  packages: read
 jobs:
   typescript-extension:
+    if: github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +17,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          registry-url: https://npm.pkg.github.com
+          scope: "@forgeonehundred"
       - run: npm install --ignore-scripts --no-audit --no-fund
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: jj-cli@0.46.0
@@ -26,7 +32,7 @@ jobs:
       - run: npm run smoke:attention-wake
   tracker-issue:
     # ATD-24: non-blocking until open PRs carry an issue id. Exit 3 (no tracker configured) is a notice, never a pass.
-    if: github.event_name == 'pull_request'
+    if: github.event.repository.private && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -37,7 +43,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          registry-url: https://npm.pkg.github.com
+          scope: "@forgeonehundred"
       - run: npm install --ignore-scripts --no-audit --no-fund
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: bash scripts/tracker-check-ci.sh
         env:
           TRACKER_BASE_REF: origin/${{ github.base_ref }}
