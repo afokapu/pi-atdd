@@ -1,0 +1,168 @@
+name: Prepare canonical consumer migration
+on:
+  push:
+    branches: [refactor/consume-canonical-conventions]
+    paths: [.github/workflows/one-time-consumer-migration.yml]
+permissions:
+  contents: write
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Prepare migration using only the already-public source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/conventions"
+          git archive 979da3ace32b11e82733efabcc219d64a4f662c6 catalog conventions conventions-neutral conventions-sidecar profiles selectors vendor | tar -xf - -C "$RUNNER_TEMP/conventions"
+          printf '%s\n' '{"name":"@forgeonehundred/atdd-conventions","version":"0.1.0","files":["catalog","conventions","conventions-neutral","conventions-sidecar","profiles","selectors","vendor"]}' > "$RUNNER_TEMP/conventions/package.json"
+          (cd "$RUNNER_TEMP/conventions" && npm pack --pack-destination "$RUNNER_TEMP" >/dev/null 2>&1)
+          cat > "$RUNNER_TEMP/migrate.py" <<'PY_EOF'
+          from pathlib import Path
+          import json, os, re, subprocess
+          
+          dirs = ["catalog","conventions","conventions-neutral","conventions-sidecar","profiles","selectors","vendor"]
+          root = Path(".")
+          def patch(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              assert old in s, f"missing expected code in {path}: {old}"
+              p.write_text(s.replace(old,new))
+          def edit(path, fn):
+              p=Path(path); p.write_text(fn(p.read_text()))
+          Path("src/convention-package.ts").write_text('''// Resolve the installed data dependency relative to this adapter, never to the agent's cwd.
+          import { createRequire } from "node:module";
+          import { dirname, join } from "node:path";
+          
+          export const CONVENTIONS_ROOT = dirname(createRequire(import.meta.url).resolve("@forgeonehundred/atdd-conventions/package.json"));
+          export const conventionPath = (...parts: string[]): string => join(CONVENTIONS_ROOT, ...parts);
+          ''')
+          for file in ["catalog","profile","profile-vocabulary","neutral-render","vocabulary"]:
+              p="src/"+file+".ts"
+              patch(p,'import { fileURLToPath } from "node:url";','import { CONVENTIONS_ROOT } from "./convention-package.ts";')
+              edit(p,lambda s: re.sub(r'fileURLToPath\(new URL\("\.\./?", import\.meta\.url\)\)',"CONVENTIONS_ROOT",s))
+          def catalog(s):
+              start=s.index("export function bundledSources(): SourceSpec[] {")
+              end=s.index("\nfunction selectorFile(",start)
+              return s[:start]+'''export function bundledSources(): SourceSpec[] {
+            // Pins belong to the reviewed convention release, not to the harness adapter.
+            const lock = JSON.parse(readFileSync(join(packageRoot, "vendor/catalog.lock.json"), "utf8"));
+            if (lock.schema !== "pi-atdd/catalog-lock/v1" || !Array.isArray(lock.sources) || !lock.sources.length)
+              throw new GraphError("invalid canonical convention catalog lock");
+            const seen = new Set<string>();
+            return lock.sources.map((src: SourceSpec) => {
+              if (typeof src.id !== "string" || !src.id || seen.has(src.id) ||
+                  !["bun", "flow", "extension"].includes(src.kind) || typeof src.path !== "string" ||
+                  isAbsolute(src.path) || src.path.split(/[\\\\/]/).includes("..") ||
+                  typeof src.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(src.sha256))
+                throw new GraphError("invalid canonical convention source " + src.id);
+              seen.add(src.id);
+              return { ...src, path: join(packageRoot, src.path) };
+            });
+          }
+          ''' + s[end:]
+          edit("src/catalog.ts",catalog)
+          patch("src/render-reasoning.ts",'import { fileURLToPath } from "node:url";','import { conventionPath } from "./convention-package.ts";')
+          patch("src/render-reasoning.ts",'fileURLToPath(new URL("../selectors/pointers.yaml",import.meta.url))','conventionPath("selectors/pointers.yaml")')
+          # Generation is an explicit output, never a mutation of the installed dependency.
+          patch("src/selector-generation.ts",', writeFileSync','')
+          patch("src/selector-generation.ts",'writeFileSync(join(packageRoot, "selectors/generated.yaml"), renderGenerated(selectors));','process.stdout.write(renderGenerated(selectors));')
+          patch("src/selector-generation.ts",'console.log(JSON.stringify({ generated:','console.error(JSON.stringify({ generated:')
+          # Migrate test data reads without changing project paths or expectations.
+          dpat="(?:"+"|".join(re.escape(d) for d in dirs)+")"
+          for p in Path("tests").rglob("*.ts"):
+              s=p.read_text(); t=s
+              t=re.sub(r'\b(join|resolve)\(\s*(?:ROOT|root|repo|packageRoot)\s*,\s*(["\x27])('+dpat+r')(?=/|\2)',r'\1(CONVENTIONS_ROOT, \2\3',t)
+              t=re.sub(r'new URL\(\s*(["\x27])(?:\.\./)+('+dpat+r'/[^"\x27]+)\1\s*,\s*import\.meta\.url\s*\)',r'conventionPath(\1\2\1)',t)
+              t=re.sub(r'new URL\(\s*(["\x27])('+dpat+r'/[^"\x27]+)\1\s*,\s*root\s*\)',r'conventionPath(\1\2\1)',t)
+              if p.name=="conventions-sidecar.test.ts":
+                  t=t.replace("join(ROOT, e.sourcePath)","join(CONVENTIONS_ROOT, e.sourcePath)")
+              if p.name=="neutral-bun-golden.test.ts":
+                  t=t.replace("join(ROOT, rel)","join(CONVENTIONS_ROOT, rel)")
+              if p.name=="profile-naming.test.ts":
+                  for name in ["v.newPath","r.oldPath","r.newPath","e.sourcePath","rule.file.replace("]:
+                      t=t.replace("join(ROOT, "+name,"join(CONVENTIONS_ROOT, "+name)
+              if p.name=="vocabulary-aliases.test.ts":
+                  for name in ["old","next"]: t=t.replace("join(ROOT, "+name+")","join(CONVENTIONS_ROOT, "+name+")")
+              if p.name=="vocabulary-surfaces.test.ts":
+                  t=t.replace("join(ROOT, dir)","join(CONVENTIONS_ROOT, dir)")
+              if p.name=="model-tier.test.ts":
+                  t=t.replace("join(ROOT, d)","join(CONVENTIONS_ROOT, d)")
+              if t!=s:
+                  rel=os.path.relpath("src/convention-package.ts",p.parent).replace(os.sep,"/")
+                  if not rel.startswith("."): rel="./"+rel
+                  names=", ".join(n for n in ["CONVENTIONS_ROOT","conventionPath"] if n in t)
+                  # Imports before any module-level code are valid; preserve acceptance headers.
+                  idx=t.index("import ")
+                  t=t[:idx]+f'import {{ {names} }} from "{rel}";\n'+t[idx:]
+                  p.write_text(t)
+          # Adapter package contains implementation, not convention data.
+          p=Path("package.json"); pkg=json.loads(p.read_text())
+          pkg["dependencies"]["@forgeonehundred/atdd-conventions"]="0.1.0"
+          pkg["files"]=[f for f in pkg["files"] if f not in dirs]
+          p.write_text(json.dumps(pkg,indent=2)+"\n")
+          Path(".npmrc").write_text("@forgeonehundred:registry=https://npm.pkg.github.com\n")
+          Path(".github/dependabot.yml").write_text("""version: 2
+          updates:
+            - package-ecosystem: npm
+              directory: /
+              schedule:
+                interval: weekly
+            - package-ecosystem: github-actions
+              directory: /
+              schedule:
+                interval: weekly
+          """)
+          for p in [Path(".github/workflows/checks.yml"),Path(".github/workflows/weak-model-pi-jj.yml")]:
+              s=p.read_text()
+              s=s.replace("  contents: read\n","  contents: read\n  packages: read\n",1)
+              # No private package retrieval by a public repository or untrusted fork.
+              if p.name=="checks.yml":
+                  s=s.replace("  typescript-extension:\n","  typescript-extension:\n    if: github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)\n")
+                  s=s.replace("    if: github.event_name == 'pull_request'\n","    if: github.event.repository.private && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository\n")
+              else:
+                  s=s.replace("  weak-model-pi-jj:\n","  weak-model-pi-jj:\n    if: github.event.repository.private\n")
+              s=s.replace('          node-version: "22"\n','          node-version: "22"\n          registry-url: https://npm.pkg.github.com\n          scope: "@forgeonehundred"\n')
+              s=s.replace("run: npm install --ignore-scripts --no-audit --no-fund\n","run: npm install --ignore-scripts --no-audit --no-fund\n        env:\n          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n")
+              p.write_text(s)
+          # Keep release history; rewrite current installation / ownership guidance.
+          p=Path("README.md")
+          s=p.read_text()
+          start=s.index("## Included conventions")
+          end=s.index("## Setup and use",start)
+          s=s[:start]+"""## Canonical conventions
+          
+          This adapter consumes the private, versioned [ATDD convention package](https://github.com/forgeonehundred/atdd), \`@forgeonehundred/atdd-conventions\`. ATDD owns the catalog, relationships, locks, profiles, selectors and derived representations; this repository owns Pi-specific execution and interpretation. No convention catalog is vendored here. Rule resolution and digest validation remain local and offline after installation.
+          
+          """+s[end:]
+          s=s.replace("containing a versioned, offline catalog of ATDD engineering conventions and their authored relationships","consuming the canonical ATDD convention package offline")
+          s=s.replace("pi install --local git:github.com/afokapu/pi-atdd@<reviewed-tag>","pi install --local git:github.com/forgeonehundred/pi-atdd@<reviewed-tag>")
+          s=s.replace("The package contains its own YAML.","The installed dependency contains the YAML. Before installing, configure the @forgeonehundred scope to https://npm.pkg.github.com and authenticate using an authorized read-packages token. GitHub Actions and Dependabot use repository Read access granted in package settings; no credentials belong in the repository.")
+          s=s.replace("its embedded catalog","the installed canonical catalog")
+          s=s.replace("Keep bundled upstream rules unchanged. Additional rules can be authored separately in the project or bundled in a later reviewed package release.","Author shared rules in Forge ATDD and release them through its package. Consumer-local rules may remain additive project configuration; do not author shared conventions in this adapter.")
+          s=s.replace("New package-wide conventions should be added as reviewed, versioned YAML and tested for graph references and applicability.","New package-wide conventions are reviewed in ATDD, not in this adapter. Dependabot proposes updates to the canonical dependency.")
+          s=s.replace("holds package-authored conventions","historically held package-authored conventions, now owned by ATDD; its installed data keeps the source path")
+          p.write_text(s)
+          subprocess.run(["git","rm","-r","--",*dirs],check=True,stdout=subprocess.DEVNULL)
+          
+          PY_EOF
+          python3 "$RUNNER_TEMP/migrate.py"
+          git rm .github/workflows/one-time-consumer-migration.yml
+          git add --all
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'refactor: consume canonical ATDD convention package'
+          git push origin HEAD:refs/heads/refactor/consume-canonical-conventions
+      - name: Test against the byte-identical pre-migration data package (no private credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false "$RUNNER_TEMP/forgeonehundred-atdd-conventions-0.1.0.tgz"
+          npm run check > "$RUNNER_TEMP/check.log" 2>&1 || { tail -100 "$RUNNER_TEMP/check.log"; exit 1; }
+          tail -20 "$RUNNER_TEMP/check.log"
